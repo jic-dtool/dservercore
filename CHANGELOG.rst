@@ -4,6 +4,18 @@ CHANGELOG
 This project uses `semantic versioning <http://semver.org/>`_.
 This change log uses principles from `keep a changelog <http://keepachangelog.com/>`_.
 
+[0.23.1] - Unreleased
+---------------------
+
+Fixed
+^^^^^
+
+- Re-registering a dataset (e.g. ``flask base_uri index``, which
+  re-registers every dataset of a base URI) no longer erases its
+  ``uploaded_by`` and ``uploaded_at``: the provenance of the original
+  registration is kept. A dataset registered without an authenticated user
+  takes the uploader of the first authenticated registration
+
 [0.23.0] - 2026-11-30
 ---------------------
 
