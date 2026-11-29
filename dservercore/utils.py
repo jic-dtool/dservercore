@@ -875,6 +875,26 @@ def _get_authenticated_identity():
         return None
 
 
+def _upload_provenance(uri):
+    """Return (uploaded_by, uploaded_at) to record for a registration of uri.
+
+    The provenance is recorded once: re-registering a dataset, e.g. by
+    re-indexing a base URI from the CLI, keeps the uploader and time of the
+    original registration. Only a dataset registered without an
+    authenticated user so far takes the uploader (and time) of the first
+    authenticated registration.
+    """
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    identity = _get_authenticated_identity()
+
+    existing = Dataset.query.filter_by(uri=uri).first()
+    if existing is None:
+        return identity, now
+    if existing.uploaded_by is not None or identity is None:
+        return existing.uploaded_by, existing.uploaded_at or now
+    return identity, now
+
+
 def register_dataset(dataset_info):
     """Put-update a dataset in the lookup server. Put is idempotent."""
 
@@ -889,9 +909,8 @@ def register_dataset(dataset_info):
     # creator_username, uploaded_by reflects the identity that actually
     # authenticated this registration; it is never accepted from clients.
     dataset_info = dict(dataset_info)
-    dataset_info["uploaded_by"] = _get_authenticated_identity()
-    dataset_info["uploaded_at"] = datetime.now(
-        timezone.utc).replace(tzinfo=None)
+    dataset_info["uploaded_by"], dataset_info["uploaded_at"] = \
+        _upload_provenance(dataset_info["uri"])
 
     # Take a copy as register_dataset_descriptive_metadata makes
     # changes to the dictionary, in particular it changes the

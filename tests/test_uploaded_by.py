@@ -86,6 +86,55 @@ def test_register_without_request_context_leaves_uploader_empty(
     assert dataset.uploaded_by is None
 
 
+def test_reregistration_keeps_original_uploader(
+        tmp_app_with_users_client, grumpy_token):  # NOQA
+    """Re-indexing a base URI (CLI/indexer, no request context) must not
+    erase the uploader recorded by the original authenticated registration,
+    neither in the SQL database nor in the search results."""
+    from dservercore.sql_models import Dataset
+    from dservercore.utils import register_dataset
+
+    r = register(tmp_app_with_users_client, grumpy_token, dataset_payload())
+    assert r.status_code == 201
+    original = Dataset.query.filter_by(uri=URI).first()
+    uploaded_at = original.uploaded_at
+
+    register_dataset(dataset_payload(name="re-indexed"))
+
+    dataset = Dataset.query.filter_by(uri=URI).first()
+    assert dataset.name == "re-indexed"
+    assert dataset.uploaded_by == "grumpy"
+    assert dataset.uploaded_at == uploaded_at
+
+    # The search plugin received the kept provenance, too.
+    r = tmp_app_with_users_client.post(
+        "/uris",
+        data=json.dumps({}),
+        headers={
+            "Authorization": f"Bearer {grumpy_token}",
+            "Content-Type": "application/json",
+        },
+    )
+    hits = [d for d in r.get_json() if d["uri"] == URI]
+    assert len(hits) == 1
+    assert hits[0]["uploaded_by"] == "grumpy"
+
+
+def test_first_authenticated_registration_records_uploader(
+        tmp_app_with_users_client, grumpy_token):  # NOQA
+    """A dataset indexed without a user takes the uploader of the first
+    authenticated registration."""
+    from dservercore.sql_models import Dataset
+    from dservercore.utils import register_dataset
+
+    register_dataset(dataset_payload(name="cli-registered"))
+    assert Dataset.query.filter_by(uri=URI).first().uploaded_by is None
+
+    r = register(tmp_app_with_users_client, grumpy_token, dataset_payload())
+    assert r.status_code == 200  # update of an existing registration
+    assert Dataset.query.filter_by(uri=URI).first().uploaded_by == "grumpy"
+
+
 def test_client_cannot_forge_uploaded_by(
         tmp_app_with_users_client, grumpy_token):  # NOQA
     """uploaded_by is server-asserted; the register schema must reject it."""
