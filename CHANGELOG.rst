@@ -4,35 +4,16 @@ CHANGELOG
 This project uses `semantic versioning <http://semver.org/>`_.
 This change log uses principles from `keep a changelog <http://keepachangelog.com/>`_.
 
-[Unreleased]
-------------
+[0.23.0] - 2026-11-30
+---------------------
 
-Added
-^^^^^
-
-- Health check endpoint ``GET /config/health`` for container orchestration
-  (does not require authorization)
-- Tag manipulation routes:
-
-  - ``GET /tags/<uri>`` - Get dataset tags
-  - ``PUT /tags/<uri>`` - Set all dataset tags (replaces existing)
-  - ``POST /tags/<uri>/<tag>`` - Add a single tag
-  - ``DELETE /tags/<uri>/<tag>`` - Remove a single tag
-
-- Annotation manipulation routes:
-
-  - ``GET /annotations/<uri>`` - Get dataset annotations
-  - ``PUT /annotations/<uri>`` - Set all annotations (replaces existing)
-  - ``PUT /annotations/<uri>/<name>`` - Set a single annotation
-  - ``DELETE /annotations/<uri>/<name>`` - Delete a single annotation
-
-- README manipulation routes:
-
-  - ``GET /readmes/<uri>`` - Get dataset README
-  - ``PUT /readmes/<uri>`` - Update dataset README
+Upgrading: run ``flask db migrate`` and ``flask db upgrade`` to add the new
+columns to the SQL database (see Changed), and make sure all token issuers
+set the ``aud`` and ``iss`` claims (or disable the checks).
 
 Changed
 ^^^^^^^
+
 - **Breaking:** tokens must have audience (``aud``) and issuer (``iss``)
   ``dserver``; other tokens are rejected with 422. This rejects tokens signed
   with the same key for another purpose. Configure with
@@ -42,29 +23,75 @@ Changed
   (OAuth2, LDAP). The standalone ``token-generator-ldap`` must be updated, or
   the checks disabled; other token issuers must add the claims. See
   "Audience and issuer of JSON Web Tokens" in the README
-- Dropped support for Python 3.8 and 3.9; minimum is now Python 3.10
-- Upgraded to Flask 3.x (removed ``flask<3`` upper bound)
-- Removed unused ``flask-pymongo`` dependency
-- Upgraded to marshmallow 4.x, flask-marshmallow 1.5.0, marshmallow-sqlalchemy 1.5.0
-- Removed deprecated ``JSONIFY_PRETTYPRINT_REGULAR`` config key (removed in Flask 3.0)
-- Removed deprecated ``Meta.ordered = True`` from marshmallow schemas in ``sort.py`` (removed in marshmallow 4.x)
-- Updated CI Python matrix to 3.10–3.13; updated MongoDB matrix to 5.0–8.0
-- Fixed ``myst-parser==4.0.0`` hard pin in docs extra to ``myst-parser>=5.0``
+- **Breaking:** dropped support for Python 3.7, 3.8 and 3.9; the minimum is
+  now Python 3.10 (tested up to 3.14)
+- **Breaking:** the SQL schema changed and needs a database migration: new
+  columns ``user.display_name``, ``dataset.uploaded_by`` and
+  ``dataset.uploaded_at``; ``base_uri.base_uri`` and ``dataset.uri`` are
+  widened from 255 to 1024 characters
+- Annotation values in ``/annotations`` responses may be any JSON value, not
+  only strings
+- Supports Flask 3 (removed the ``flask<3`` upper bound) and marshmallow 4
+- Requires ``flask-jwt-extended>=4.7.0``
+- Build backend changed from ``setuptools``/``setuptools_scm`` to
+  ``hatchling``/``hatch-vcs``; the version is still derived from git tags
 
-Fixed
+Added
 ^^^^^
 
-- Test fixtures: hardcoded MongoDB URI replaced by ``MONGO_URI`` environment variable (default: ``mongodb://localhost:27017/``)
-- Test fixtures: added ``client.close()`` after ``drop_database()`` in teardown to prevent connection pool exhaustion
-- Build system changed from ``setuptools`` to ``hatchling`` with
-  ``hatch-vcs``; the version is still derived from git tags
-- Tags and annotations are now updated both in the database and in storage
-  (previously only updated in database)
+- Health check endpoint ``GET /config/health`` for container orchestration
+  (does not require authorization)
+- Routes to modify dataset tags, annotations and README, written to the
+  search and retrieve databases and to the dataset in storage; they require
+  register permission on the dataset's base URI:
+
+  - ``PUT /tags/<uri>`` - replace all tags
+  - ``POST /tags/<uri>/<tag>`` - add a tag
+  - ``DELETE /tags/<uri>/<tag>`` - remove a tag
+  - ``PUT /annotations/<uri>`` - replace all annotations
+  - ``PUT /annotations/<uri>/<name>`` - set one annotation
+  - ``DELETE /annotations/<uri>/<name>`` - delete one annotation
+  - ``PUT /readmes/<uri>`` - replace the README
+
+  Updating the databases needs search and retrieve plugins that implement
+  ``set_tags``, ``set_annotations`` and ``set_readme`` (not yet in
+  ``dserver-search-plugin-mongo`` / ``dserver-retrieve-plugin-mongo`` 0.4.2);
+  with older plugins only the dataset in storage is updated
+- User management routes (admin only):
+
+  - ``PATCH /users/<username>`` - update ``is_admin`` and/or ``display_name``
+  - ``POST`` / ``DELETE /users/<username>/search/<base_uri>`` - grant / revoke
+    search permission
+  - ``POST`` / ``DELETE /users/<username>/register/<base_uri>`` - grant /
+    revoke register permission
+
+- Optional ``display_name`` for users, returned with user information, set
+  through ``PUT`` / ``PATCH /users/<username>`` or by the user through
+  ``PATCH /me``
+- Datasets record the authenticated user who registered them
+  (``uploaded_by``) and when (``uploaded_at``); clients cannot set these.
+  Registrations outside an authenticated request (CLI, indexer) leave
+  ``uploaded_by`` empty
+- ``uploaded_by`` search filter (needs search plugin support) and
+  ``uploaders``, ``datasets_per_uploader`` and ``size_in_bytes_per_uploader``
+  in user summaries
 
 Removed
 ^^^^^^^
 
-- Removed unused legacy code
+- Unused ``flask-pymongo`` dependency
+- ``JSONIFY_PRETTYPRINT_REGULAR`` config key (no longer used by Flask 3)
+
+Fixed
+^^^^^
+
+- Searching by ``uuids`` found no datasets
+- ``GET /users`` now lists each user's search and register permissions
+- User summaries no longer fail for datasets without ``size_in_bytes``
+- OpenAPI documentation of the 401 response of ``GET /tags/<uri>`` and
+  ``GET /manifests/<uri>``
+- ``myst-parser==4.0.0`` pin in the docs requirements relaxed to
+  ``myst-parser>=5.0``
 
 [0.22.0]
 ------------
