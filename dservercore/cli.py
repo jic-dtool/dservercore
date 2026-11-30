@@ -186,33 +186,40 @@ def generate_token(username, last_forever):
 @base_uri_cli.command(name="index")
 @click.argument("base_uri")
 def index_base_uri(base_uri):
-    """Register all the datasets in a base URI."""
+    """Register all the datasets in a base URI.
+
+    A dataset that cannot be read or registered is reported and skipped; the
+    others are still registered. Exits with status 1 if any dataset failed.
+    """
     base_uri = dtoolcore.utils.sanitise_uri(base_uri)
 
     if not base_uri_exists(base_uri):
         click.secho("Base URI '{}' not registered".format(base_uri), fg="red", err=True)
         sys.exit(1)
 
+    registered = 0
+    failed = 0
     for dataset in iter_datasets_in_base_uri(base_uri):
         try:
             dataset_info = generate_dataset_info(dataset, base_uri)
-        except Exception as message:
-            click.secho(
-                "Failed to register: {} {}".format(dataset.name, dataset.uri), fg="red"
-            )
-            click.echo(message)
-            continue
-
-        try:
             r = register_dataset(dataset_info)
-        except dservercore.ValidationError as message:
+        except Exception as message:
+            # Any error (storage, validation, search or retrieve backend)
+            # concerns this dataset only; continue with the others.
+            dservercore.sql_db.session.rollback()
+            failed += 1
             click.secho(
                 "Failed to register: {} {}".format(dataset.name, dataset.uri), fg="red"
             )
-            click.echo(message)
+            click.echo("{}: {}".format(type(message).__name__, message))
             continue
 
+        registered += 1
         click.secho("Registered: {}".format(r), fg="green")
+
+    click.echo("Registered {} datasets, {} failed".format(registered, failed))
+    if failed:
+        sys.exit(1)
 
 
 @dataset_cli.command(name="register")
