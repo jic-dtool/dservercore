@@ -4,6 +4,19 @@ CHANGELOG
 This project uses `semantic versioning <http://semver.org/>`_.
 This change log uses principles from `keep a changelog <http://keepachangelog.com/>`_.
 
+[0.23.2] - 2026-11-30
+---------------------
+
+Fixed
+^^^^^
+
+- ``flask base_uri index`` stopped at the first dataset whose registration
+  raised an error other than a validation error (e.g. a search plugin
+  failing to store it), after enumerating the whole base URI. Such datasets
+  are now reported and skipped, and the others are registered. The command
+  ends with a summary (``Registered N datasets, M failed``) and exits with
+  status 1 if any dataset failed
+
 [0.23.1] - 2026-11-29
 ---------------------
 
