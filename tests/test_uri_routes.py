@@ -6,6 +6,15 @@ from dservercore.utils import uri_to_url_suffix
 
 
 
+CREATOR_KEYS = (
+    "creator_scheme",
+    "creator_id",
+    "creator_set_at",
+    "creator_confirmed_at",
+    "creator_confirmation_issuer",
+)
+
+
 def _strip_registration_provenance(obj):
     """Remove the server-stamped uploaded_by/uploaded_at fields (dynamic
     timestamp) from API responses before comparing against static
@@ -14,6 +23,9 @@ def _strip_registration_provenance(obj):
     for entry in entries:
         entry.pop("uploaded_by", None)
         entry.pop("uploaded_at", None)
+        # None of these datasets names the identity of its creator.
+        for key in CREATOR_KEYS:
+            assert entry.pop(key, None) is None
     return obj
 
 
@@ -300,6 +312,7 @@ def test_put_dataset_by_uri_route(
     # Server-stamped provenance: registered via the API as grumpy.
     assert admin_metadata.pop("uploaded_by") == "grumpy"
     assert isinstance(admin_metadata.pop("uploaded_at"), float)
+    _strip_registration_provenance(admin_metadata)
     assert admin_metadata == expected_content
 
     assert len(lookup_datasets_by_user_and_uuid("grumpy", uuid)) == 1
@@ -359,6 +372,7 @@ def test_put_dataset_by_uri_route(
     # Server-stamped provenance: registered via the API as grumpy.
     assert admin_metadata.pop("uploaded_by") == "grumpy"
     assert isinstance(admin_metadata.pop("uploaded_at"), float)
+    _strip_registration_provenance(admin_metadata)
     assert admin_metadata == expected_content
     assert len(lookup_datasets_by_user_and_uuid("grumpy", uuid)) == 1
 
@@ -475,6 +489,7 @@ def test_put_dataset_route_when_created_at_is_string(
     # Server-stamped provenance: registered via the API as grumpy.
     assert admin_metadata.pop("uploaded_by") == "grumpy"
     assert isinstance(admin_metadata.pop("uploaded_at"), float)
+    _strip_registration_provenance(admin_metadata)
     assert admin_metadata == expected_content
 
     assert len(lookup_datasets_by_user_and_uuid("grumpy", uuid)) == 1

@@ -28,6 +28,11 @@ def test_sql_dataset_helper_functions(tmp_app_client):  # NOQA
         "size_in_bytes": 5741810,
         "uploaded_by": None,
         "uploaded_at": None,
+        "creator_scheme": None,
+        "creator_id": None,
+        "creator_set_at": None,
+        "creator_confirmed_at": None,
+        "creator_confirmation_issuer": None,
     }
 
     # BaseURI not registered yet.

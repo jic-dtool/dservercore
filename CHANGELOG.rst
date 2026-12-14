@@ -4,6 +4,44 @@ CHANGELOG
 This project uses `semantic versioning <http://semver.org/>`_.
 This change log uses principles from `keep a changelog <http://keepachangelog.com/>`_.
 
+[Unreleased]
+------------
+
+Upgrading: run ``flask db migrate`` and ``flask db upgrade`` to add the new
+columns to the SQL database (see Added).
+
+Added
+^^^^^
+
+- Identity of the creator of a dataset. dtoolcore stores who created a
+  dataset in its administrative metadata (``creator_scheme``, ``creator_id``,
+  e.g. an ORCID iD, ``creator_set_at``), and a confirmation signed by an
+  identity provider or a server (``creator_confirmed_at``,
+  ``creator_confirmation_issuer``, ``creator_confirmation_token``). dserver
+  indexes them (new columns of the dataset table) and returns them with
+  datasets, except for the token
+- ``GET /creators/<uri>`` returns the creator identity with the token;
+  ``PUT /creators/<uri>`` sets the identity, a claim, in the dataset in
+  storage and in the index. The user who uploaded the dataset and
+  administrators may set it; only administrators replace a confirmed
+  identity
+- ``POST /creators/<uri>/confirmation`` confirms the identity. Any user who
+  logged in with the identity the dataset names may do so. The answer either
+  holds a ``confirmation_url`` to open in a web browser, where the identity
+  provider signs, or the server signs that the user logged in with the
+  identity
+- A confirmation is only indexed if the server can verify it for the
+  identity and the content of the dataset: registering a dataset that
+  claims to be confirmed does not make it so
+- ``IdentityProviderABC``: optional interface of extensions that know who
+  the users are (token generators). It tells the core which identity a
+  token was issued for, verifies and signs confirmations, and provides the
+  keys to verify them with
+- ``GET /identity/keys`` publishes those keys as a JSON Web Key Set, without
+  authentication; ``GET /identity/me`` returns the identity of the user
+- ``dservercore.identity.claim_creator_for_uploader`` records the user who
+  uploaded a dataset as its creator, for plugins that handle uploads
+
 [0.23.2] - 2026-11-30
 ---------------------
 

@@ -39,6 +39,10 @@ from dservercore.date_utils import (
     extract_created_at_as_datetime,
     extract_frozen_at_as_datetime,
 )
+from dservercore.identity import (
+    creator_columns,
+    verified_creator_fields,
+)
 
 
 DATASET_INFO_REQUIRED_KEYS = (
@@ -824,6 +828,7 @@ def create_dataset_obj_from_admin_metadata(admin_metadata):
         size_in_bytes=size_in_bytes,
         uploaded_by=admin_metadata.get("uploaded_by"),
         uploaded_at=admin_metadata.get("uploaded_at"),
+        **creator_columns(admin_metadata),
     )
     return dataset
 
@@ -911,6 +916,10 @@ def register_dataset(dataset_info):
     dataset_info = dict(dataset_info)
     dataset_info["uploaded_by"], dataset_info["uploaded_at"] = \
         _upload_provenance(dataset_info["uri"])
+
+    # The creator identity is a claim made in the dataset; its confirmation
+    # is only indexed if this server can verify it.
+    dataset_info.update(verified_creator_fields(dataset_info))
 
     # Take a copy as register_dataset_descriptive_metadata makes
     # changes to the dictionary, in particular it changes the

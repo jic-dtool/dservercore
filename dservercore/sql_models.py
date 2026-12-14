@@ -28,6 +28,10 @@ class FloatDateTimeField(fields.Field):
     def _serialize(self, value, attr, obj, **kwargs):
         if value is None:
             return None
+        # Timestamps that the search plugin stores as given (the creator
+        # identity) are numbers already.
+        if isinstance(value, (int, float)):
+            return float(value)
         return dtoolcore.utils.timestamp(value)
 
     def _deserialize(self, value, attr, data, **kwargs):
@@ -119,6 +123,17 @@ class Dataset(db.Model):
     # outside an authenticated request (CLI, indexer, webhooks).
     uploaded_by = db.Column(db.String(255), index=True, nullable=True)
     uploaded_at = db.Column(db.DateTime(), nullable=True)
+    # Identity of the creator from the administrative metadata of the
+    # dataset (see dtoolcore.identity), e.g. an ORCID iD, as opposed to the
+    # creator_username, the name of some account on some machine. The
+    # confirmation columns are only set if this server verified the
+    # signature of the confirmation token.
+    creator_scheme = db.Column(db.String(64), nullable=True)
+    creator_id = db.Column(db.String(255), index=True, nullable=True)
+    creator_set_at = db.Column(db.DateTime(), nullable=True)
+    creator_confirmed_at = db.Column(db.DateTime(), nullable=True)
+    creator_confirmation_issuer = db.Column(db.String(255), nullable=True)
+    creator_confirmation_token = db.Column(db.Text(), nullable=True)
 
     def __repr__(self):
         return "<Dataset {}>".format(self.uri)
@@ -139,7 +154,26 @@ class Dataset(db.Model):
             "uploaded_at": (
                 dtoolcore.utils.timestamp(self.uploaded_at)
                 if self.uploaded_at is not None else None),
+            "creator_scheme": self.creator_scheme,
+            "creator_id": self.creator_id,
+            "creator_set_at": (
+                dtoolcore.utils.timestamp(self.creator_set_at)
+                if self.creator_set_at is not None else None),
+            "creator_confirmed_at": (
+                dtoolcore.utils.timestamp(self.creator_confirmed_at)
+                if self.creator_confirmed_at is not None else None),
+            "creator_confirmation_issuer": self.creator_confirmation_issuer,
         }
+
+    def creator_as_dict(self):
+        """Return the creator identity, including the confirmation token."""
+        creator = {
+            key: value for key, value in self.as_dict().items()
+            if key.startswith("creator_") and key != "creator_username"
+        }
+        creator["creator_confirmation_token"] = \
+            self.creator_confirmation_token
+        return creator
 
 
 class BaseURISchema(ma.SQLAlchemyAutoSchema):
@@ -211,12 +245,19 @@ class DatasetSchema(ma.SQLAlchemyAutoSchema):
             'number_of_items',
             'size_in_bytes',
             'uploaded_by',
-            'uploaded_at')
+            'uploaded_at',
+            'creator_scheme',
+            'creator_id',
+            'creator_set_at',
+            'creator_confirmed_at',
+            'creator_confirmation_issuer')
 
     base_uri = fields.Method("get_base_uri_string")
     frozen_at = FloatDateTimeField()
     created_at = FloatDateTimeField()
     uploaded_at = FloatDateTimeField(allow_none=True)
+    creator_set_at = FloatDateTimeField(allow_none=True)
+    creator_confirmed_at = FloatDateTimeField(allow_none=True)
 
     def get_base_uri_string(self, obj):
         """Always serialize base_uri as string, no matter whether object is Dataset or simple dict"""

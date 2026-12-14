@@ -88,6 +88,55 @@ class RegisterDatasetSchema(Schema):
     tags = List(String)
     number_of_items = Integer()
     size_in_bytes = Integer()
+    # Identity of the creator (dtoolcore.identity). The confirmation is only
+    # indexed if the server can verify the token.
+    creator_scheme = String(allow_none=True)
+    creator_id = String(allow_none=True)
+    creator_set_at = Float(allow_none=True)
+    creator_confirmed_at = Float(allow_none=True)
+    creator_confirmation_issuer = String(allow_none=True)
+    creator_confirmation_token = String(allow_none=True)
+
+
+class CreatorSchema(Schema):
+    """Identity of the creator of a dataset."""
+    creator_scheme = String(allow_none=True)
+    creator_id = String(allow_none=True)
+    creator_set_at = Float(allow_none=True)
+    creator_confirmed_at = Float(allow_none=True)
+    creator_confirmation_issuer = String(allow_none=True)
+    creator_confirmation_token = String(allow_none=True)
+
+
+class CreatorRequestSchema(Schema):
+    scheme = String(required=True)
+    id = String(required=True)
+
+
+class CreatorConfirmationRequestSchema(Schema):
+    # "server": this server vouches for the login of the user;
+    # "provider": the identity provider signs (in a web browser);
+    # unset: the provider if it signs tokens, else the server.
+    method = String(allow_none=True)
+    # Where to send the web browser after confirming with the provider.
+    return_url = String(allow_none=True)
+
+
+class CreatorConfirmationSchema(CreatorSchema):
+    # Set if the user has to confirm in a web browser.
+    confirmation_url = String(allow_none=True)
+
+
+class IdentitySchema(Schema):
+    """Identity of the authenticated user."""
+    scheme = String(allow_none=True)
+    id = String(allow_none=True)
+    # How the creator of a dataset can be confirmed by this user.
+    confirmation_methods = List(String())
+
+
+class JWKSSchema(Schema):
+    keys = List(Dict(keys=String(), values=Raw()))
 
 
 class SearchDatasetSchema(Schema):
