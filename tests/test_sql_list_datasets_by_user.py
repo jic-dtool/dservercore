@@ -39,9 +39,7 @@ def test_list_datasets_by_user(tmp_app_client):  # NOQA
         "uploaded_at": None,
         "creator_scheme": None,
         "creator_id": None,
-        "creator_set_at": None,
-        "creator_confirmed_at": None,
-        "creator_confirmation_issuer": None,
+        "signatures": [],
     }
     admin_metadata_2 = {
         "base_uri": base_uri_2,
@@ -57,9 +55,7 @@ def test_list_datasets_by_user(tmp_app_client):  # NOQA
         "uploaded_at": None,
         "creator_scheme": None,
         "creator_id": None,
-        "creator_set_at": None,
-        "creator_confirmed_at": None,
-        "creator_confirmation_issuer": None,
+        "signatures": [],
     }
     register_dataset_admin_metadata(admin_metadata_1)
     register_dataset_admin_metadata(admin_metadata_2)

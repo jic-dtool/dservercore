@@ -583,6 +583,75 @@ Update the README of a dataset::
         http://localhost:5000/readmes/s3/dtool-demo/ba92a5fa-d3b4-4f10-bcb9-947f62e652db
 
 
+Signatures of a dataset
+~~~~~~~~~~~~~~~~~~~~~~~
+
+A dataset can name the identity of its creator, e.g. an ORCID iD, in its
+administrative metadata (``creator_scheme``, ``creator_id``). This is a
+claim made before the dataset was frozen. A signature backs it: a record
+written once next to the frozen dataset, in which the holder of an identity
+vouches for the dataset with a token signed by an identity provider or by a
+server (see ``dtoolcore.signature``). Any number of people can sign a
+dataset, and signing never changes the dataset itself. dserver lists only
+the signatures it has verified for the dataset as registered.
+
+List the named creator and the signatures of a dataset::
+
+    $ curl -H "$HEADER"  \
+        http://localhost:5000/signatures/s3/dtool-demo/ba92a5fa-d3b4-4f10-bcb9-947f62e652db
+
+Response content::
+
+    {
+      "uri": "s3://dtool-demo/ba92a5fa-d3b4-4f10-bcb9-947f62e652db",
+      "uuid": "ba92a5fa-d3b4-4f10-bcb9-947f62e652db",
+      "creator_scheme": "orcid",
+      "creator_id": "https://orcid.org/0000-0002-1825-0097",
+      "signatures": [
+        {
+          "name": "0f3a6c1b9d2e4f708192a3b4c5d6e7f8",
+          "role": "creator",
+          "scheme": "orcid",
+          "subject": "https://orcid.org/0000-0002-1825-0097",
+          "issuer": "https://orcid.org",
+          "signed_at": 1765486400.0,
+          "readme_changed": false,
+          "statement": {...},
+          "token": "eyJ..."
+        }
+      ]
+    }
+
+``readme_changed`` tells whether the README has changed since signing; the
+README stays editable and a signature stays valid when it changes. Listings
+and search results carry ``creator_scheme``, ``creator_id`` and
+``signatures`` without ``readme_changed``, ``statement`` and ``token``.
+
+Sign a dataset with the identity one logged in with (this needs a token
+generator plugin that knows the identity of users)::
+
+    $ curl -H "$HEADER" -H "Content-Type: application/json"  \
+        -X POST -d '{}'  \
+        http://localhost:5000/signatures/s3/dtool-demo/ba92a5fa-d3b4-4f10-bcb9-947f62e652db/request
+
+The answer either holds a ``signing_url`` to open in a web browser, where
+the identity provider signs (status 202), or the ``signature`` of the server
+vouching for the login (status 200); ``{"method": "server"}`` asks for the
+latter. As creator signs who the dataset names as its creator or, if it
+names nobody, who uploaded it; nobody signs for somebody else.
+
+Add a signature obtained elsewhere; the server verifies it, writes it to the
+dataset in storage and indexes it::
+
+    $ curl -H "$HEADER" -H "Content-Type: application/json"  \
+        -X POST -d '{"statement": {...}, "issuer": "https://orcid.org", "token": "eyJ..."}'  \
+        http://localhost:5000/signatures/s3/dtool-demo/ba92a5fa-d3b4-4f10-bcb9-947f62e652db
+
+``GET /identity/me`` returns the identity of the user and how they can sign;
+``GET /identity/keys`` publishes, without authentication, the keys to verify
+the tokens of signatures with.
+
+
 Getting information about one's own permissions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

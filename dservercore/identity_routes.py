@@ -8,7 +8,7 @@ from dservercore.utils_auth import (
 
 from dservercore.blueprint import Blueprint
 from dservercore.schemas import IdentitySchema, JWKSSchema
-import dservercore.identity
+import dservercore.signatures
 import dservercore.utils_auth
 
 bp = Blueprint("identity", __name__, url_prefix="/identity")
@@ -17,7 +17,7 @@ bp = Blueprint("identity", __name__, url_prefix="/identity")
 @bp.route("/keys", methods=["GET"])
 @bp.response(200, JWKSSchema)
 def keys():
-    """Return the public keys to verify creator confirmations with.
+    """Return the public keys to verify signatures of datasets with.
 
     A JSON Web Key Set with the key of this server and the keys of the
     identity provider this server has seen, each naming its issuer ("iss").
@@ -26,7 +26,7 @@ def keys():
     this server.
 
     This does not require authorization."""
-    return {"keys": dservercore.identity.signing_keys()}
+    return {"keys": dservercore.signatures.signing_keys()}
 
 
 @bp.route("/me", methods=["GET"])
@@ -37,12 +37,13 @@ def me():
     """Return the identity the authenticated user logged in with.
 
     `id` is what a dataset names as `creator_id` if the user is its
-    creator; it is null if the login does not establish an identity."""
+    creator, and the `subject` of the signatures of the user; it is null if
+    the login does not establish an identity."""
     if not dservercore.utils_auth.user_exists(get_jwt_identity()):
         abort(401)
-    identity = dservercore.identity.current_identity() or {}
+    identity = dservercore.signatures.current_identity() or {}
     return {
         "scheme": identity.get("scheme"),
         "id": identity.get("id"),
-        "confirmation_methods": dservercore.identity.confirmation_methods(),
+        "signing_methods": dservercore.signatures.signing_methods(),
     }

@@ -88,51 +88,77 @@ class RegisterDatasetSchema(Schema):
     tags = List(String)
     number_of_items = Integer()
     size_in_bytes = Integer()
-    # Identity of the creator (dtoolcore.identity). The confirmation is only
-    # indexed if the server can verify the token.
+    # Creator the dataset names (a claim) and the signature records found
+    # in storage, by name (dtoolcore.signature). A signature is only indexed
+    # if the server can verify it.
     creator_scheme = String(allow_none=True)
     creator_id = String(allow_none=True)
-    creator_set_at = Float(allow_none=True)
-    creator_confirmed_at = Float(allow_none=True)
-    creator_confirmation_issuer = String(allow_none=True)
-    creator_confirmation_token = String(allow_none=True)
+    signatures = Dict(keys=String(), values=Dict(), allow_none=True)
 
 
-class CreatorSchema(Schema):
-    """Identity of the creator of a dataset."""
+class SignatureRecordSchema(Schema):
+    """Signature as stored with a dataset (dtoolcore.signature)."""
+    # What is signed: version, role, uuid, content_digest, scheme, subject
+    # and, optionally, readme_digest.
+    statement = Dict(keys=String(), values=Raw())
+    # Who signed the token.
+    issuer = String()
+    # Compact JSON Web Signature carrying the nonce of the statement.
+    token = String()
+
+
+class SignatureSummarySchema(Schema):
+    """Verified signature of a dataset, without statement and token."""
+    name = String()
+    role = String()
+    scheme = String()
+    subject = String()
+    issuer = String()
+    signed_at = Float()
+
+
+class SignatureSchema(SignatureSummarySchema):
+    """Verified signature of a dataset."""
+    # Whether the README differs from the one the signer saw; null if the
+    # signature did not record it.
+    readme_changed = Boolean(allow_none=True)
+    statement = Dict(keys=String(), values=Raw())
+    token = String()
+
+
+class SignaturesSchema(Schema):
+    """Named creator (a claim) and verified signatures of a dataset."""
+    uri = String()
+    uuid = String()
     creator_scheme = String(allow_none=True)
     creator_id = String(allow_none=True)
-    creator_set_at = Float(allow_none=True)
-    creator_confirmed_at = Float(allow_none=True)
-    creator_confirmation_issuer = String(allow_none=True)
-    creator_confirmation_token = String(allow_none=True)
+    signatures = List(Nested(SignatureSchema))
 
 
-class CreatorRequestSchema(Schema):
-    scheme = String(required=True)
-    id = String(required=True)
-
-
-class CreatorConfirmationRequestSchema(Schema):
+class SignatureRequestSchema(Schema):
     # "server": this server vouches for the login of the user;
     # "provider": the identity provider signs (in a web browser);
     # unset: the provider if it signs tokens, else the server.
     method = String(allow_none=True)
-    # Where to send the web browser after confirming with the provider.
+    # Where to send the web browser after signing with the provider.
     return_url = String(allow_none=True)
+    # What the user vouches for being: "creator".
+    role = String(allow_none=True)
 
 
-class CreatorConfirmationSchema(CreatorSchema):
-    # Set if the user has to confirm in a web browser.
-    confirmation_url = String(allow_none=True)
+class SignatureRequestResponseSchema(Schema):
+    # Set if the user has to sign in a web browser.
+    signing_url = String(allow_none=True)
+    # Set if the server signed.
+    signature = Nested(SignatureSchema, allow_none=True)
 
 
 class IdentitySchema(Schema):
     """Identity of the authenticated user."""
     scheme = String(allow_none=True)
     id = String(allow_none=True)
-    # How the creator of a dataset can be confirmed by this user.
-    confirmation_methods = List(String())
+    # How this user can sign a dataset.
+    signing_methods = List(String())
 
 
 class JWKSSchema(Schema):

@@ -30,9 +30,7 @@ def test_sql_dataset_helper_functions(tmp_app_client):  # NOQA
         "uploaded_at": None,
         "creator_scheme": None,
         "creator_id": None,
-        "creator_set_at": None,
-        "creator_confirmed_at": None,
-        "creator_confirmation_issuer": None,
+        "signatures": [],
     }
 
     # BaseURI not registered yet.

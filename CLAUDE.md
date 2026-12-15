@@ -90,6 +90,8 @@ Route modules:
 - `user_routes.py` — admin management of users and permissions
 - `me_routes.py` — self-service route for the authenticated user
 - `manifest_routes.py`, `readme_routes.py`, `annotations_routes.py`, `tags_routes.py` — retrieve plugin pass-through routes
+- `signature_routes.py` — `GET/POST /signatures/<uri>` and `POST /signatures/<uri>/request`: verified signatures of a dataset (`signatures.py`, SQL model `Signature`); identities and signing are delegated to extensions implementing `IdentityProviderABC`
+- `identity_routes.py` — `GET /identity/me` and `GET /identity/keys` (public keys to verify signatures with)
 
 ### URI encoding in URL paths
 

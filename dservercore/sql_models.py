@@ -28,8 +28,8 @@ class FloatDateTimeField(fields.Field):
     def _serialize(self, value, attr, obj, **kwargs):
         if value is None:
             return None
-        # Timestamps that the search plugin stores as given (the creator
-        # identity) are numbers already.
+        # Timestamps that the search plugin stores as given (when a
+        # signature was made) are numbers already.
         if isinstance(value, (int, float)):
             return float(value)
         return dtoolcore.utils.timestamp(value)
@@ -123,17 +123,17 @@ class Dataset(db.Model):
     # outside an authenticated request (CLI, indexer, webhooks).
     uploaded_by = db.Column(db.String(255), index=True, nullable=True)
     uploaded_at = db.Column(db.DateTime(), nullable=True)
-    # Identity of the creator from the administrative metadata of the
-    # dataset (see dtoolcore.identity), e.g. an ORCID iD, as opposed to the
-    # creator_username, the name of some account on some machine. The
-    # confirmation columns are only set if this server verified the
-    # signature of the confirmation token.
+    # Identity of the creator the dataset names in its administrative
+    # metadata (see dtoolcore.signature), e.g. an ORCID iD, as opposed to
+    # the creator_username, the name of some account on some machine. This
+    # is a claim made when the dataset was built; signatures back it.
     creator_scheme = db.Column(db.String(64), nullable=True)
     creator_id = db.Column(db.String(255), index=True, nullable=True)
-    creator_set_at = db.Column(db.DateTime(), nullable=True)
-    creator_confirmed_at = db.Column(db.DateTime(), nullable=True)
-    creator_confirmation_issuer = db.Column(db.String(255), nullable=True)
-    creator_confirmation_token = db.Column(db.Text(), nullable=True)
+    # Signatures of the dataset this server verified.
+    signatures = db.relationship(
+        "Signature", back_populates="dataset",
+        cascade="all, delete-orphan",
+        order_by="Signature.signed_at, Signature.name")
 
     def __repr__(self):
         return "<Dataset {}>".format(self.uri)
@@ -156,24 +156,56 @@ class Dataset(db.Model):
                 if self.uploaded_at is not None else None),
             "creator_scheme": self.creator_scheme,
             "creator_id": self.creator_id,
-            "creator_set_at": (
-                dtoolcore.utils.timestamp(self.creator_set_at)
-                if self.creator_set_at is not None else None),
-            "creator_confirmed_at": (
-                dtoolcore.utils.timestamp(self.creator_confirmed_at)
-                if self.creator_confirmed_at is not None else None),
-            "creator_confirmation_issuer": self.creator_confirmation_issuer,
+            "signatures": [s.as_dict() for s in self.signatures],
         }
 
-    def creator_as_dict(self):
-        """Return the creator identity, including the confirmation token."""
-        creator = {
-            key: value for key, value in self.as_dict().items()
-            if key.startswith("creator_") and key != "creator_username"
+
+class Signature(db.Model):
+    """Signature of a dataset that this server verified.
+
+    A signature belongs to one registered copy of a dataset (a row of the
+    dataset table), not to a UUID: it is verified against the manifest of
+    that copy, so that another dataset registered with the same UUID does
+    not show the signatures of this one.
+    """
+    __table_args__ = (
+        db.UniqueConstraint("dataset_id", "name"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    dataset_id = db.Column(
+        db.Integer, db.ForeignKey("dataset.id", ondelete="CASCADE"),
+        index=True, nullable=False)
+    dataset = db.relationship("Dataset", back_populates="signatures")
+    # Name the signature is stored under in the dataset.
+    name = db.Column(db.String(64), nullable=False)
+    # What the signer vouches for being, e.g. "creator".
+    role = db.Column(db.String(64), nullable=False)
+    # Identity of the signer, e.g. "orcid" and an ORCID iD.
+    scheme = db.Column(db.String(64), nullable=False)
+    subject = db.Column(db.String(255), index=True, nullable=False)
+    # Who signed the token: the identity provider or a server.
+    issuer = db.Column(db.String(255), nullable=False)
+    signed_at = db.Column(db.DateTime(), nullable=False)
+    # Digest of the README the signer saw, if recorded.
+    readme_digest = db.Column(db.String(64), nullable=True)
+    # The signed statement (JSON) and the token of the issuer.
+    statement = db.Column(db.Text(), nullable=False)
+    token = db.Column(db.Text(), nullable=False)
+
+    def __repr__(self):
+        return "<Signature {} of {} by {}>".format(
+            self.name, self.dataset_id, self.subject)
+
+    def as_dict(self):
+        """Return the signature as dataset summaries show it."""
+        return {
+            "name": self.name,
+            "role": self.role,
+            "scheme": self.scheme,
+            "subject": self.subject,
+            "issuer": self.issuer,
+            "signed_at": dtoolcore.utils.timestamp(self.signed_at),
         }
-        creator["creator_confirmation_token"] = \
-            self.creator_confirmation_token
-        return creator
 
 
 class BaseURISchema(ma.SQLAlchemyAutoSchema):
@@ -231,6 +263,16 @@ class UserWithPermissionsSchema(UserSchema):
         return obj
 
 
+class SignatureSummarySchema(ma.Schema):
+    """Verified signature of a dataset, as dataset summaries show it."""
+    name = fields.String()
+    role = fields.String()
+    scheme = fields.String()
+    subject = fields.String()
+    issuer = fields.String()
+    signed_at = FloatDateTimeField()
+
+
 class DatasetSchema(ma.SQLAlchemyAutoSchema):
     class Meta:
         model = Dataset
@@ -248,16 +290,24 @@ class DatasetSchema(ma.SQLAlchemyAutoSchema):
             'uploaded_at',
             'creator_scheme',
             'creator_id',
-            'creator_set_at',
-            'creator_confirmed_at',
-            'creator_confirmation_issuer')
+            'signatures')
 
     base_uri = fields.Method("get_base_uri_string")
     frozen_at = FloatDateTimeField()
     created_at = FloatDateTimeField()
     uploaded_at = FloatDateTimeField(allow_none=True)
-    creator_set_at = FloatDateTimeField(allow_none=True)
-    creator_confirmed_at = FloatDateTimeField(allow_none=True)
+    signatures = fields.List(fields.Nested(SignatureSummarySchema))
+
+    @pre_dump
+    def complete_search_result(self, obj, **kwargs):
+        """Datasets indexed by the search plugin before named creators and
+        signatures were indexed are listed without."""
+        if isinstance(obj, dict):
+            obj = dict(obj)
+            obj.setdefault("creator_scheme", None)
+            obj.setdefault("creator_id", None)
+            obj.setdefault("signatures", [])
+        return obj
 
     def get_base_uri_string(self, obj):
         """Always serialize base_uri as string, no matter whether object is Dataset or simple dict"""

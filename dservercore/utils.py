@@ -39,9 +39,11 @@ from dservercore.date_utils import (
     extract_created_at_as_datetime,
     extract_frozen_at_as_datetime,
 )
-from dservercore.identity import (
+from dservercore.signatures import (
     creator_columns,
-    verified_creator_fields,
+    signature_objs,
+    signature_summaries,
+    verified_signatures,
 )
 
 
@@ -186,6 +188,13 @@ def generate_dataset_info(dataset, base_uri):
     # Add the tags.
     tags = dataset.list_tags()
     dataset_info["tags"] = tags
+
+    # Add the signature records, as found in storage. They are verified
+    # when the dataset is registered.
+    signatures = {}
+    for signature_name in dataset.list_signature_names():
+        signatures[signature_name] = dataset.get_signature(signature_name)
+    dataset_info["signatures"] = signatures
 
     # Clean up datetime.data.
     dataset_info_json_str = json.dumps(dataset_info, default=_json_serial)
@@ -833,16 +842,27 @@ def create_dataset_obj_from_admin_metadata(admin_metadata):
     return dataset
 
 
-def register_dataset_admin_metadata(admin_metadata):
-    """Update the admin metadata in the dataset SQL table by replacing a possibly existing dataset entry."""
+def register_dataset_admin_metadata(admin_metadata, signatures=None):
+    """Update the admin metadata in the dataset SQL table by replacing a possibly existing dataset entry.
+
+    :param signatures: signatures of the dataset that have been verified
+                       (see dservercore.signatures.verified_signatures);
+                       they replace the signatures indexed for the dataset
+    """
 
     # first, validate dataset info
     new_dataset_entry = create_dataset_obj_from_admin_metadata(admin_metadata)
+    new_dataset_entry.signatures = signature_objs(signatures or [])
 
     uri = admin_metadata["uri"]
 
-    # there must only be one object, as URI is the unique index
-    sql_db.session.query(Dataset).filter_by(uri=uri).delete()
+    # there must only be one object, as URI is the unique index; its
+    # signatures go with it
+    for old_dataset_entry in (
+            sql_db.session.query(Dataset).filter_by(uri=uri).all()
+    ):
+        sql_db.session.delete(old_dataset_entry)
+    sql_db.session.flush()
 
     sql_db.session.add(new_dataset_entry)
     sql_db.session.commit()
@@ -917,9 +937,12 @@ def register_dataset(dataset_info):
     dataset_info["uploaded_by"], dataset_info["uploaded_at"] = \
         _upload_provenance(dataset_info["uri"])
 
-    # The creator identity is a claim made in the dataset; its confirmation
-    # is only indexed if this server can verify it.
-    dataset_info.update(verified_creator_fields(dataset_info))
+    # The creator a dataset names is a claim, indexed as it is. Of the
+    # signatures the dataset carries, only those this server can verify are
+    # indexed; the plugins get to know them without statement and token.
+    dataset_info.update(creator_columns(dataset_info))
+    signatures = verified_signatures(dataset_info)
+    dataset_info["signatures"] = signature_summaries(signatures)
 
     # Take a copy as register_dataset_descriptive_metadata makes
     # changes to the dictionary, in particular it changes the
@@ -961,7 +984,7 @@ def register_dataset(dataset_info):
 
     # this is double bookkeeping, next to delegating dataset registration to
     # the search plugin, we also store metadata in an sql table
-    register_dataset_admin_metadata(dataset_info)
+    register_dataset_admin_metadata(dataset_info, signatures)
 
     return dataset_info["uri"]
 

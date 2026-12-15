@@ -9,9 +9,6 @@ from dservercore.utils import uri_to_url_suffix
 CREATOR_KEYS = (
     "creator_scheme",
     "creator_id",
-    "creator_set_at",
-    "creator_confirmed_at",
-    "creator_confirmation_issuer",
 )
 
 
@@ -23,9 +20,11 @@ def _strip_registration_provenance(obj):
     for entry in entries:
         entry.pop("uploaded_by", None)
         entry.pop("uploaded_at", None)
-        # None of these datasets names the identity of its creator.
+        # None of these datasets names the identity of its creator or
+        # has been signed.
         for key in CREATOR_KEYS:
             assert entry.pop(key, None) is None
+        assert entry.pop("signatures", []) == []
     return obj
 
 
