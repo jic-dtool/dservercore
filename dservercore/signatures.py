@@ -485,27 +485,30 @@ def signing_url(uri, return_url=None):
 
 
 def sign_for_uploader(uri):
-    """Sign a dataset for the user who just uploaded it, if they may.
+    """Sign a dataset for the user who just uploaded it, if it names them.
 
-    Called after a user has uploaded a dataset through this server. If the
-    user logged in with an identity and may sign as creator (see
-    :func:`may_sign`), the server signs, unless the dataset already has a
-    signature of that identity. Never raises: the upload has succeeded.
+    Called after a user has uploaded a dataset through this server. The
+    server signs without being asked only if the dataset names a creator
+    and the user logged in with exactly that identity, and the dataset has
+    no signature of that identity yet. A dataset that names nobody is not
+    signed here: its uploader signs it by asking to (see :func:`may_sign`).
+    Never raises: the upload has succeeded.
 
-    :returns: the signature as indexed, or None if nothing was done
+    :returns: the signature as indexed, for the caller to tell the user
+              about it, or None if nothing was done
     """
     try:
         identity = current_identity()
         if identity is None:
             return None
-        username = _current_username()
-        if not may_sign(username, identity, uri):
+        dataset = _dataset_obj(uri)
+        if not dataset.creator_id or dataset.creator_id != identity["id"]:
             return None
-        for signature in _dataset_obj(uri).signatures:
+        for signature in dataset.signatures:
             if signature.role == ROLE_CREATOR \
                     and signature.subject == identity["id"]:
                 return None
-        return sign_by_server(uri, identity, username)
+        return sign_by_server(uri, identity, _current_username())
     except Exception as e:
         sql_db.session.rollback()
         logger.warning("Could not sign %s for its uploader: %s", uri, e)

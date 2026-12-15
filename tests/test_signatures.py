@@ -936,21 +936,38 @@ def _as(app, token, function, *args):
         return function(*args)
 
 
-def test_sign_for_uploader(tmp_app_with_users, client, dataset, grumpy_token):
+def test_sign_for_uploader_who_is_the_named_creator(
+        tmp_app_with_users, client, dataset_of_sleepy, sleepy_token):
     from dservercore.signatures import sign_for_uploader
 
+    dataset = dataset_of_sleepy
     before = admin_metadata_bytes(dataset)
     signature = _as(
-        tmp_app_with_users, grumpy_token, sign_for_uploader, dataset.uri)
+        tmp_app_with_users, sleepy_token, sign_for_uploader, dataset.uri)
 
-    assert signature["subject"] == GRUMPY_ID
+    assert signature["subject"] == SLEEPY_ID
     assert signature["issuer"] == SERVER
     assert list(stored(dataset)) == [signature["name"]]
     assert admin_metadata_bytes(dataset) == before
 
     # Once is enough.
+    assert _as(tmp_app_with_users, sleepy_token, sign_for_uploader,
+               dataset.uri) is None
+    assert len(stored(dataset)) == 1
+
+
+def test_sign_for_uploader_does_not_sign_a_dataset_naming_nobody(
+        tmp_app_with_users, client, dataset, grumpy_token):
+    """grumpy uploaded the dataset and may sign it, but has to ask to."""
+    from dservercore.signatures import sign_for_uploader
+
     assert _as(tmp_app_with_users, grumpy_token, sign_for_uploader,
                dataset.uri) is None
+    assert stored(dataset) == {}
+    assert indexed(dataset).signatures == []
+
+    assert request_signature(
+        client, grumpy_token, dataset, method="server").status_code == 200
     assert len(stored(dataset)) == 1
 
 
@@ -966,22 +983,20 @@ def test_sign_for_uploader_does_not_sign_for_the_named_creator(
 
 
 def test_sign_for_uploader_never_raises(
-        tmp_app_with_users, client, dataset, provider, grumpy_token,
+        tmp_app_with_users, client, dataset_of_sleepy, provider,
         sleepy_token):
     from dservercore.signatures import sign_for_uploader
 
-    # Not the uploader.
-    assert _as(tmp_app_with_users, sleepy_token, sign_for_uploader,
-               dataset.uri) is None
+    dataset = dataset_of_sleepy
     # Not a registered dataset.
-    assert _as(tmp_app_with_users, grumpy_token, sign_for_uploader,
+    assert _as(tmp_app_with_users, sleepy_token, sign_for_uploader,
                dataset.uri + "-unknown") is None
     # Outside a request there is no user at all.
     with tmp_app_with_users.app_context():
         assert sign_for_uploader(dataset.uri) is None
     # A login that does not establish an identity.
-    del provider.identities["grumpy"]
-    assert _as(tmp_app_with_users, grumpy_token, sign_for_uploader,
+    del provider.identities["sleepy"]
+    assert _as(tmp_app_with_users, sleepy_token, sign_for_uploader,
                dataset.uri) is None
     assert stored(dataset) == {}
 

@@ -55,8 +55,9 @@ Added
   how they can sign (``signing_methods``)
 - ``dservercore.signatures``: ``store_signature``, ``statement_for_uri``,
   ``may_sign``, ``sign_by_server`` and ``sign_for_uploader`` (the server
-  signs for the user who just uploaded a dataset, if they may sign as its
-  creator) for plugins that handle logins and uploads
+  signs for the user who just uploaded a dataset, if the dataset names the
+  identity they logged in with as its creator) for plugins that handle
+  logins and uploads
 
 [0.23.2] - 2026-11-30
 ---------------------
