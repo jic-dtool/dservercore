@@ -77,6 +77,11 @@ def test_register_dataset(tmp_app_client):   # NOQA
     # authenticated identity outside a request context.
     assert admin_metadata.pop("uploaded_by") is None
     assert isinstance(admin_metadata.pop("uploaded_at"), float)
+    # The dataset does not name the identity of its creator and has not
+    # been signed.
+    assert admin_metadata.pop("creator_scheme") is None
+    assert admin_metadata.pop("creator_id") is None
+    assert admin_metadata.pop("signatures") == []
     assert admin_metadata == expected_content
     assert get_readme_from_uri_by_user("sleepy", uri) == dataset_info["readme"]
 
@@ -158,6 +163,11 @@ def test_register_dataset_without_created_at(tmp_app_client):   # NOQA
     # authenticated identity outside a request context.
     assert admin_metadata.pop("uploaded_by") is None
     assert isinstance(admin_metadata.pop("uploaded_at"), float)
+    # The dataset does not name the identity of its creator and has not
+    # been signed.
+    assert admin_metadata.pop("creator_scheme") is None
+    assert admin_metadata.pop("creator_id") is None
+    assert admin_metadata.pop("signatures") == []
     assert admin_metadata == expected_content
     assert get_readme_from_uri_by_user("sleepy", uri) == dataset_info["readme"]
 
@@ -237,6 +247,11 @@ def test_register_dataset_without_created_at_and_size_in_bytes(tmp_app_client): 
     # authenticated identity outside a request context.
     assert admin_metadata.pop("uploaded_by") is None
     assert isinstance(admin_metadata.pop("uploaded_at"), float)
+    # The dataset does not name the identity of its creator and has not
+    # been signed.
+    assert admin_metadata.pop("creator_scheme") is None
+    assert admin_metadata.pop("creator_id") is None
+    assert admin_metadata.pop("signatures") == []
     assert admin_metadata == expected_content
     assert get_readme_from_uri_by_user("sleepy", uri) == dataset_info["readme"]
 

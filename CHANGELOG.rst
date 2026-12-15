@@ -4,6 +4,61 @@ CHANGELOG
 This project uses `semantic versioning <http://semver.org/>`_.
 This change log uses principles from `keep a changelog <http://keepachangelog.com/>`_.
 
+[Unreleased]
+------------
+
+Upgrading: run ``flask db migrate`` and ``flask db upgrade`` to add the
+``creator_scheme`` and ``creator_id`` columns to the dataset table and the
+new ``signature`` table to the SQL database (see Added), and re-index the
+base URIs (``flask base_uri index``) to pick up named creators and
+signatures of datasets that are already registered.
+
+Added
+^^^^^
+
+- Named creator of a dataset. A dataset can name the identity of its creator
+  in its administrative metadata (``creator_scheme``, ``creator_id``, e.g.
+  an ORCID iD). This is a claim made before the dataset was frozen; dserver
+  indexes it as it is (new columns of the dataset table) and returns it
+  with datasets
+- Signatures of datasets (see ``dtoolcore.signature``): write-once records
+  next to a frozen dataset, in which the holder of an identity vouches for
+  the dataset with a token signed by an identity provider or by a server.
+  Any number of people can sign a dataset; signing never changes its
+  administrative metadata. dserver indexes the signatures of a dataset when
+  it is registered (new ``signature`` table, one row per signature and
+  registered dataset) and returns them with datasets (``signatures``),
+  without statement and token
+- A signature is only indexed if the server can verify it against the UUID
+  and the manifest of the dataset as registered: registering a dataset that
+  carries a signature, or sending one along, does not make it signed, and a
+  dataset with the UUID of a signed one but other content is not listed as
+  signed
+- ``GET /signatures/<uri>`` returns the named creator and the verified
+  signatures of a dataset with their statements and tokens.
+  ``readme_changed`` tells whether the README has changed since signing;
+  the README stays editable and a signature stays listed when it changes
+- ``POST /signatures/<uri>`` adds a signature obtained elsewhere: the server
+  verifies it, writes it to the dataset in storage and indexes it
+- ``POST /signatures/<uri>/request`` signs a dataset with the identity the
+  user logged in with. The answer either holds a ``signing_url`` to open in
+  a web browser, where the identity provider signs, or the ``signature`` of
+  the server vouching for the login. As ``creator`` signs who the dataset
+  names as its creator or, if it names nobody, who uploaded it;
+  administrators are no exception
+- ``IdentityProviderABC``: optional interface of extensions that know who
+  the users are (token generators). It tells the core which identity a
+  token was issued for, verifies and signs the tokens of signatures, and
+  provides the keys to verify them with
+- ``GET /identity/keys`` publishes those keys as a JSON Web Key Set, without
+  authentication; ``GET /identity/me`` returns the identity of the user and
+  how they can sign (``signing_methods``)
+- ``dservercore.signatures``: ``store_signature``, ``statement_for_uri``,
+  ``may_sign``, ``sign_by_server`` and ``sign_for_uploader`` (the server
+  signs for the user who just uploaded a dataset, if the dataset names the
+  identity they logged in with as its creator) for plugins that handle
+  logins and uploads
+
 [0.23.2] - 2026-11-30
 ---------------------
 

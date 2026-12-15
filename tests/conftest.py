@@ -232,6 +232,7 @@ def tmp_app_with_data(request):
         "API_TITLE": 'dservercore API',
         "API_VERSION": 'v1',
         "OPENAPI_VERSION": '3.0.2',
+        "SECRET_KEY": "secret",
         "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
         "RETRIEVE_MONGO_URI": TEST_MONGO_URI,
         "RETRIEVE_MONGO_DB": tmp_mongo_db_name,

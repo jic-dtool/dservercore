@@ -37,6 +37,9 @@ def test_list_datasets_by_user(tmp_app_client):  # NOQA
         "size_in_bytes": 5741810,
         "uploaded_by": None,
         "uploaded_at": None,
+        "creator_scheme": None,
+        "creator_id": None,
+        "signatures": [],
     }
     admin_metadata_2 = {
         "base_uri": base_uri_2,
@@ -50,6 +53,9 @@ def test_list_datasets_by_user(tmp_app_client):  # NOQA
         "size_in_bytes": 574181,
         "uploaded_by": None,
         "uploaded_at": None,
+        "creator_scheme": None,
+        "creator_id": None,
+        "signatures": [],
     }
     register_dataset_admin_metadata(admin_metadata_1)
     register_dataset_admin_metadata(admin_metadata_2)

@@ -233,6 +233,93 @@ class ExtensionABC(ABC):
         pass
 
 
+class IdentityProviderABC(ABC):
+    """Optional interface of an extension that knows who the users are.
+
+    The core identifies a user by the subject of the dserver token and
+    nothing else. An extension that logs users in (a token generator) knows
+    more: which identity (e.g. an ORCID iD) the user proved to hold, and how
+    to obtain or verify a signed statement about it. An extension that
+    implements this interface next to :class:`ExtensionABC` lets the core
+    verify, index and add signatures of datasets (see
+    ``dtoolcore.signature`` and ``dservercore.signatures``).
+
+    A signature is a statement about a dataset together with a token, a
+    JSON Web Signature of an *issuer*, that carries the nonce of the
+    statement and names who made it. The issuer is the identity provider
+    itself (e.g. https://orcid.org), if it signs tokens that can carry a
+    nonce, or this server vouching for one of its logins.
+    """
+
+    #: True if the identity provider signs itself, i.e. if
+    #: :meth:`signing_url` returns a URL.
+    provider_signs = False
+
+    @abstractmethod
+    def identity_of(self, jwt_claims):
+        """Return the identity a dserver token was issued for.
+
+        :param jwt_claims: claims of the dserver token of a request
+        :returns: dictionary with the keys "scheme" (kind of identity, e.g.
+                  "orcid") and "id" (the identifier as datasets name it in
+                  ``creator_id`` and signatures in ``subject``), or None if
+                  the token does not come from a login of this provider
+        """
+
+    @abstractmethod
+    def signature_issuers(self):
+        """Return the issuers whose signatures this provider verifies."""
+
+    @abstractmethod
+    def verify_signature(self, token, nonce, expected_id):
+        """Verify the token of a signature.
+
+        :param token: compact JSON Web Signature
+        :param nonce: ``dtoolcore.signature.statement_nonce`` of the signed
+                      statement
+        :param expected_id: ``subject`` of the signed statement
+        :returns: the claims of the token, with at least "iss" and "iat"
+        :raises: ValidationError if the token is not valid
+        """
+
+    @abstractmethod
+    def sign(self, identity, nonce):
+        """Return a token for an identity signed by this server.
+
+        :param identity: dictionary as returned by :meth:`identity_of`
+        :param nonce: ``dtoolcore.signature.statement_nonce`` of the
+                      statement to sign
+        :returns: the compact JSON Web Signature, or None if this server
+                  cannot sign (it does not hold a private key)
+        """
+
+    @abstractmethod
+    def signing_keys(self):
+        """Return public keys to verify signatures with.
+
+        :returns: list of JSON Web Keys, each naming its issuer in "iss":
+                  the key of this server and keys of the identity provider
+                  seen so far (which the provider may no longer publish)
+        """
+
+    def signing_url(self, uri, return_url=None):
+        """Return where a user signs a dataset with the identity provider.
+
+        Opening the URL in a web browser sends the user to the identity
+        provider, which signs a token carrying the nonce of a statement
+        about the dataset. The extension builds the statement with
+        ``dservercore.signatures.statement_for_uri`` before redirecting,
+        keeps it, and stores it with the token using
+        ``dservercore.signatures.store_signature``.
+
+        :param uri: URI of the dataset
+        :param return_url: where to send the web browser afterwards
+        :returns: the URL, or None if the identity provider does not sign
+                  such tokens
+        """
+        return None
+
+
 def create_app(test_config=None):
     app = Flask(__name__)
 
@@ -269,6 +356,12 @@ def create_app(test_config=None):
     # For certain aspects below, search plugin, retrieve plugin, and other extension
     # plugins can be treated on the same level
     app.plugins = [app.search, app.retrieve, *app.custom_extensions]
+
+    # Extensions that know the identity of users (token generators).
+    app.identity_providers = [
+        ex for ex in app.custom_extensions
+        if isinstance(ex, IdentityProviderABC)
+    ]
 
     if test_config is None:
         # load the instance config, if it exists, when not testing
@@ -318,6 +411,8 @@ def create_app(test_config=None):
         readme_routes,
         annotations_routes,
         tags_routes,
+        signature_routes,
+        identity_routes,
     )
 
     api.register_blueprint(config_routes.bp)
@@ -330,6 +425,8 @@ def create_app(test_config=None):
     api.register_blueprint(readme_routes.bp)
     api.register_blueprint(annotations_routes.bp)
     api.register_blueprint(tags_routes.bp)
+    api.register_blueprint(signature_routes.bp)
+    api.register_blueprint(identity_routes.bp)
 
     # Load dserver extension plugin blueprints.
     for ex in app.custom_extensions:
